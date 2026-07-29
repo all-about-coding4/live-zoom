@@ -1,0 +1,1554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>FaceSwap Live</title>
+
+    <!-- Google Font for clean UI -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet" />
+
+    <!-- Import Map for ES Modules -->
+    <script type="importmap">
+        {
+            "imports": {
+                "human": "https://cdn.jsdelivr.net/npm/@vladmandic/human@4.0.2/dist/human.esm.js",
+                "onnxruntime-web": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/ort.esm.js"
+            }
+        }
+    </script>
+    <style>
+        /* ----- RESET & BASE ----- */
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #0c0f14;
+            color: #e8edf5;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+            padding: 16px;
+            background-image: radial-gradient(ellipse at 30% 20%, #1a2332 0%, #0a0d12 100%);
+        }
+        button {
+            font-family: inherit;
+            cursor: pointer;
+            border: none;
+            outline: none;
+            font-weight: 600;
+            transition: all 0.2s ease;
+        }
+        input {
+            font-family: inherit;
+            outline: none;
+            border: none;
+        }
+        ::-webkit-scrollbar {
+            width: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #3b4a5e;
+            border-radius: 8px;
+        }
+
+        /* ----- APP SHELL ----- */
+        #app {
+            width: 100%;
+            max-width: 1300px;
+            min-height: 85vh;
+            background: rgba(18, 24, 35, 0.75);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border-radius: 32px;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7);
+            padding: 28px 32px;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            overflow: hidden;
+        }
+        #app::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(ellipse at 70% 30%, rgba(88, 130, 255, 0.04) 0%, transparent 60%);
+            pointer-events: none;
+            z-index: 0;
+        }
+        #app>* {
+            position: relative;
+            z-index: 1;
+        }
+
+        /* ----- HEADER ----- */
+        .app-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-bottom: 18px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .app-logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-weight: 700;
+            font-size: 20px;
+            letter-spacing: -0.3px;
+            color: #f0f4ff;
+        }
+        .app-logo span {
+            background: linear-gradient(135deg, #6c8cff, #a78bfa);
+            padding: 6px 14px;
+            border-radius: 12px;
+            font-size: 14px;
+            color: #fff;
+            margin-left: 4px;
+        }
+        .app-status {
+            font-size: 13px;
+            color: #8895b0;
+            background: rgba(255, 255, 255, 0.04);
+            padding: 6px 16px;
+            border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .status-dot.online {
+            background: #4ade80;
+            box-shadow: 0 0 12px rgba(74, 222, 128, 0.4);
+        }
+        .status-dot.offline {
+            background: #f87171;
+            box-shadow: 0 0 12px rgba(248, 113, 113, 0.3);
+        }
+        .status-dot.idle {
+            background: #fbbf24;
+            box-shadow: 0 0 12px rgba(251, 191, 36, 0.3);
+        }
+
+        /* ----- VIEWS ----- */
+        .view {
+            display: none;
+            flex: 1;
+            flex-direction: column;
+            padding-top: 22px;
+            animation: fadeIn 0.4s ease;
+        }
+        .view.active {
+            display: flex;
+        }
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(12px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* ----- HOME VIEW ----- */
+        #homeView {
+            align-items: center;
+            justify-content: center;
+            min-height: 50vh;
+            gap: 32px;
+            text-align: center;
+        }
+        #homeView h1 {
+            font-size: 42px;
+            font-weight: 700;
+            letter-spacing: -1px;
+            background: linear-gradient(135deg, #e8edf5 0%, #8895b0 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        #homeView p {
+            color: #8895b0;
+            font-size: 16px;
+            max-width: 460px;
+            line-height: 1.6;
+        }
+        .home-actions {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            justify-content: center;
+            margin-top: 8px;
+        }
+        .btn-primary {
+            padding: 14px 40px;
+            border-radius: 16px;
+            font-size: 16px;
+            background: linear-gradient(135deg, #6c8cff, #7c5cfc);
+            color: #fff;
+            box-shadow: 0 8px 28px rgba(108, 140, 255, 0.3);
+            letter-spacing: 0.2px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transition: transform 0.15s ease, box-shadow 0.2s ease;
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px) scale(1.02);
+            box-shadow: 0 12px 36px rgba(108, 140, 255, 0.45);
+        }
+        .btn-primary:active {
+            transform: scale(0.97);
+        }
+        .btn-secondary {
+            padding: 14px 40px;
+            border-radius: 16px;
+            font-size: 16px;
+            background: rgba(255, 255, 255, 0.06);
+            color: #e8edf5;
+            border: 1px solid rgba(255, 255, 255, 0.10);
+            backdrop-filter: blur(4px);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.12);
+            border-color: rgba(255, 255, 255, 0.20);
+        }
+        .btn-danger {
+            padding: 12px 28px;
+            border-radius: 14px;
+            font-size: 14px;
+            background: rgba(248, 113, 113, 0.15);
+            color: #f87171;
+            border: 1px solid rgba(248, 113, 113, 0.20);
+        }
+        .btn-danger:hover {
+            background: rgba(248, 113, 113, 0.25);
+            border-color: rgba(248, 113, 113, 0.35);
+        }
+        .btn-outline {
+            padding: 10px 22px;
+            border-radius: 12px;
+            font-size: 13px;
+            background: rgba(255, 255, 255, 0.04);
+            color: #b0bdd6;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+        }
+        .btn-outline:hover {
+            background: rgba(255, 255, 255, 0.10);
+        }
+        .btn-small {
+            padding: 8px 16px;
+            font-size: 12px;
+            border-radius: 10px;
+        }
+
+        /* ----- JOIN ROOM INPUT ----- */
+        .join-input-group {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.04);
+            padding: 4px 4px 4px 20px;
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            max-width: 420px;
+            width: 100%;
+        }
+        .join-input-group input {
+            flex: 1;
+            background: transparent;
+            color: #e8edf5;
+            font-size: 15px;
+            padding: 12px 0;
+            min-width: 120px;
+        }
+        .join-input-group input::placeholder {
+            color: #4d5a70;
+        }
+        .join-input-group button {
+            padding: 10px 24px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #6c8cff, #7c5cfc);
+            color: #fff;
+            font-size: 14px;
+            white-space: nowrap;
+        }
+        .join-input-group button:hover {
+            opacity: 0.85;
+        }
+
+        /* ----- ROOM VIEW (Host / Viewer) ----- */
+        .room-layout {
+            display: grid;
+            grid-template-columns: 1fr 360px;
+            gap: 24px;
+            flex: 1;
+            min-height: 480px;
+        }
+        @media (max-width: 860px) {
+            .room-layout {
+                grid-template-columns: 1fr;
+                grid-template-rows: auto auto;
+            }
+            .room-sidebar {
+                order: 2;
+            }
+            .room-main {
+                order: 1;
+            }
+        }
+
+        .room-main {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        .video-container {
+            flex: 1;
+            background: #0a0d14;
+            border-radius: 20px;
+            overflow: hidden;
+            position: relative;
+            min-height: 320px;
+            border: 1px solid rgba(255, 255, 255, 0.04);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .video-container video,
+        .video-container canvas {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+            background: #06080c;
+        }
+        .video-placeholder {
+            color: #3b4a5e;
+            font-size: 14px;
+            text-align: center;
+            padding: 20px;
+        }
+        .video-badge {
+            position: absolute;
+            top: 12px;
+            left: 14px;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            background: rgba(0, 0, 0, 0.65);
+            backdrop-filter: blur(8px);
+            padding: 4px 14px;
+            border-radius: 20px;
+            color: #b0bdd6;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+        }
+        .fps-counter {
+            position: absolute;
+            bottom: 12px;
+            right: 14px;
+            font-size: 12px;
+            font-weight: 500;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(8px);
+            padding: 3px 12px;
+            border-radius: 12px;
+            color: #6c8cff;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* ----- SIDEBAR ----- */
+        .room-sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+            background: rgba(255, 255, 255, 0.02);
+            border-radius: 20px;
+            padding: 20px 18px;
+            border: 1px solid rgba(255, 255, 255, 0.04);
+            max-height: 600px;
+            overflow-y: auto;
+        }
+        .sidebar-section {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .sidebar-section .label {
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: #5a6a82;
+        }
+        .room-id-display {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: rgba(255, 255, 255, 0.04);
+            padding: 8px 14px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            font-size: 18px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            color: #e8edf5;
+            word-break: break-all;
+        }
+        .room-id-display button {
+            background: rgba(255, 255, 255, 0.08);
+            padding: 4px 12px;
+            border-radius: 8px;
+            color: #b0bdd6;
+            font-size: 12px;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .room-id-display button:hover {
+            background: rgba(255, 255, 255, 0.14);
+        }
+
+        /* ----- UPLOAD TARGET FACE ----- */
+        .upload-area {
+            border: 2px dashed rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            padding: 20px 16px;
+            text-align: center;
+            cursor: pointer;
+            transition: border-color 0.2s ease, background 0.2s ease;
+            background: rgba(255, 255, 255, 0.02);
+        }
+        .upload-area:hover {
+            border-color: rgba(108, 140, 255, 0.3);
+            background: rgba(108, 140, 255, 0.04);
+        }
+        .upload-area .icon {
+            font-size: 28px;
+            display: block;
+            margin-bottom: 6px;
+        }
+        .upload-area .hint {
+            font-size: 13px;
+            color: #6a7a92;
+        }
+        .upload-area .filename {
+            font-size: 13px;
+            color: #b0bdd6;
+            margin-top: 4px;
+            font-weight: 500;
+        }
+        .upload-area .status-badge {
+            display: inline-block;
+            margin-top: 8px;
+            padding: 2px 14px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 600;
+            background: rgba(74, 222, 128, 0.15);
+            color: #4ade80;
+        }
+        .upload-area .status-badge.loading {
+            background: rgba(251, 191, 36, 0.15);
+            color: #fbbf24;
+        }
+
+        /* ----- ROOM CONTROLS ----- */
+        .room-controls {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 4px;
+        }
+        .room-controls .btn-danger {
+            flex: 1;
+            justify-content: center;
+            min-width: 100px;
+        }
+
+        /* ----- VIEWER SPECIFIC ----- */
+        .viewer-info {
+            font-size: 14px;
+            color: #8895b0;
+            text-align: center;
+            padding: 6px 0;
+        }
+        .viewer-info strong {
+            color: #e8edf5;
+        }
+
+        /* ----- RESPONSIVE TWEAKS ----- */
+        @media (max-width: 600px) {
+            #app {
+                padding: 16px;
+                border-radius: 20px;
+                min-height: 92vh;
+            }
+            #homeView h1 {
+                font-size: 28px;
+            }
+            .home-actions {
+                flex-direction: column;
+                width: 100%;
+                max-width: 340px;
+            }
+            .home-actions button {
+                width: 100%;
+                justify-content: center;
+            }
+            .join-input-group {
+                max-width: 100%;
+                flex-wrap: wrap;
+                background: transparent;
+                padding: 0;
+                border: none;
+                gap: 10px;
+            }
+            .join-input-group input {
+                background: rgba(255, 255, 255, 0.04);
+                padding: 14px 18px;
+                border-radius: 14px;
+                border: 1px solid rgba(255, 255, 255, 0.06);
+                width: 100%;
+            }
+            .join-input-group button {
+                width: 100%;
+                justify-content: center;
+            }
+            .room-layout {
+                grid-template-columns: 1fr;
+                gap: 16px;
+            }
+            .room-sidebar {
+                max-height: none;
+                padding: 16px;
+            }
+            .room-id-display {
+                font-size: 15px;
+                flex-wrap: wrap;
+            }
+            .app-header {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+            .app-status {
+                align-self: flex-start;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ============================================================ -->
+    <!-- APP ROOT -->
+    <!-- ============================================================ -->
+    <div id="app">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="app-logo">
+                🧠 FaceSwap Live
+                <span>β</span>
+            </div>
+            <div class="app-status" id="statusBar">
+                <span class="status-dot idle" id="statusDot"></span>
+                <span id="statusText">Ready</span>
+            </div>
+        </header>
+
+        <!-- ========================================================== -->
+        <!-- HOME VIEW -->
+        <!-- ========================================================== -->
+        <div id="homeView" class="view active">
+            <h1>Real‑Time Face Swap</h1>
+            <p>Create a room to host a face‑swap stream, or join an existing room as a viewer.</p>
+            <div class="home-actions">
+                <button class="btn-primary" id="createRoomBtn">✨ Create Room</button>
+                <div style="display:flex;flex-direction:column;gap:10px;width:100%;max-width:420px;align-items:center;">
+                    <div class="join-input-group">
+                        <input type="text" id="roomIdInput" placeholder="Enter Room ID" />
+                        <button id="joinRoomBtn">Join Room</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================================== -->
+        <!-- HOST VIEW -->
+        <!-- ========================================================== -->
+        <div id="hostView" class="view">
+            <div class="room-layout">
+                <!-- MAIN VIDEO -->
+                <div class="room-main">
+                    <div class="video-container" id="hostVideoContainer">
+                        <video id="hostLocalVideo" autoplay playsinline muted></video>
+                        <canvas id="hostProcessedCanvas" style="display:none;"></canvas>
+                        <span class="video-badge">📡 Host</span>
+                        <span class="fps-counter" id="hostFps">-- FPS</span>
+                    </div>
+                    <div class="room-controls">
+                        <button class="btn-danger" id="hostLeaveBtn">🚪 Leave Room</button>
+                        <button class="btn-outline btn-small" id="hostToggleCamBtn">📷 Toggle Camera</button>
+                    </div>
+                </div>
+
+                <!-- SIDEBAR -->
+                <div class="room-sidebar" id="hostSidebar">
+                    <div class="sidebar-section">
+                        <span class="label">📋 Room ID</span>
+                        <div class="room-id-display" id="hostRoomIdDisplay">
+                            <span id="hostRoomIdText">------</span>
+                            <button id="hostCopyIdBtn">Copy</button>
+                        </div>
+                    </div>
+
+                    <div class="sidebar-section">
+                        <span class="label">🖼️ Target Face</span>
+                        <div class="upload-area" id="hostUploadArea">
+                            <span class="icon">📤</span>
+                            <div class="hint">Tap to upload a face image</div>
+                            <div class="filename" id="hostUploadFilename">No image selected</div>
+                            <div class="status-badge" id="hostUploadStatus">⏳ Waiting</div>
+                            <input type="file" id="hostFileInput" accept="image/*" style="display:none;" />
+                        </div>
+                    </div>
+
+                    <div class="sidebar-section">
+                        <span class="label">⚙️ Status</span>
+                        <div style="font-size:14px;color:#8895b0;line-height:1.7;" id="hostStatusLog">
+                            • Camera: <span id="hostCamStatus">off</span><br />
+                            • Face: <span id="hostFaceStatus">—</span><br />
+                            • Swap: <span id="hostSwapStatus">idle</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================================== -->
+        <!-- VIEWER VIEW -->
+        <!-- ========================================================== -->
+        <div id="viewerView" class="view">
+            <div class="room-layout">
+                <!-- MAIN VIDEO -->
+                <div class="room-main">
+                    <div class="video-container" id="viewerVideoContainer">
+                        <video id="viewerRemoteVideo" autoplay playsinline></video>
+                        <span class="video-badge">👀 Viewer</span>
+                        <span class="fps-counter" id="viewerFps">-- FPS</span>
+                        <div class="video-placeholder" id="viewerPlaceholder">
+                            Waiting for host stream…
+                        </div>
+                    </div>
+                    <div class="room-controls">
+                        <button class="btn-danger" id="viewerLeaveBtn">🚪 Leave Room</button>
+                    </div>
+                </div>
+
+                <!-- SIDEBAR -->
+                <div class="room-sidebar" id="viewerSidebar">
+                    <div class="sidebar-section">
+                        <span class="label">📋 Room ID</span>
+                        <div class="room-id-display" id="viewerRoomIdDisplay">
+                            <span id="viewerRoomIdText">------</span>
+                            <button id="viewerCopyIdBtn">Copy</button>
+                        </div>
+                    </div>
+                    <div class="sidebar-section">
+                        <span class="label">📡 Stream</span>
+                        <div class="viewer-info" id="viewerStatusInfo">
+                            <strong id="viewerStatusText">Connecting…</strong>
+                        </div>
+                    </div>
+                    <div class="sidebar-section" style="margin-top:auto;padding-top:12px;border-top:1px solid rgba(255,255,255,0.04);">
+                        <span style="font-size:12px;color:#5a6a82;">You are watching the host's processed stream.</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- MAIN APPLICATION - ES Modules -->
+    <!-- ============================================================ -->
+    <script type="module">
+        // -----------------------------------------------------------------
+        // IMPORTS
+        // -----------------------------------------------------------------
+        import * as Human from 'human';
+        import * as ort from 'onnxruntime-web';
+
+        // -----------------------------------------------------------------
+        // CONSTANTS & STATE
+        // -----------------------------------------------------------------
+        const STATUS = {
+            IDLE: 'idle',
+            ONLINE: 'online',
+            OFFLINE: 'offline',
+        };
+
+        const state = {
+            // General
+            currentView: 'home', // 'home' | 'host' | 'viewer'
+            roomId: null,
+            isHost: false,
+
+            // WebRTC
+            peerConnection: null,
+            localStream: null,
+            remoteStream: null,
+
+            // Host-only
+            targetFaceImage: null, // HTMLImageElement
+            targetFaceEmbedding: null, // Float32Array
+            isProcessing: false,
+            processingInterval: null,
+            faceSwapEnabled: false,
+            cameraActive: false,
+
+            // Human.js
+            human: null,
+            faceDetected: false,
+            lastLandmarks: null,
+            lastPose: null,
+
+            // ONNX
+            session: null,
+            modelLoaded: false,
+
+            // Stats
+            frameCount: 0,
+            lastFpsUpdate: 0,
+            currentFps: 0,
+        };
+
+        // DOM refs
+        const $ = (sel) => document.querySelector(sel);
+        const $$ = (sel) => document.querySelectorAll(sel);
+
+        const dom = {
+            // Home
+            homeView: $('#homeView'),
+            createRoomBtn: $('#createRoomBtn'),
+            joinRoomBtn: $('#joinRoomBtn'),
+            roomIdInput: $('#roomIdInput'),
+
+            // Host
+            hostView: $('#hostView'),
+            hostLocalVideo: $('#hostLocalVideo'),
+            hostProcessedCanvas: $('#hostProcessedCanvas'),
+            hostRoomIdText: $('#hostRoomIdText'),
+            hostCopyIdBtn: $('#hostCopyIdBtn'),
+            hostLeaveBtn: $('#hostLeaveBtn'),
+            hostToggleCamBtn: $('#hostToggleCamBtn'),
+            hostUploadArea: $('#hostUploadArea'),
+            hostFileInput: $('#hostFileInput'),
+            hostUploadFilename: $('#hostUploadFilename'),
+            hostUploadStatus: $('#hostUploadStatus'),
+            hostCamStatus: $('#hostCamStatus'),
+            hostFaceStatus: $('#hostFaceStatus'),
+            hostSwapStatus: $('#hostSwapStatus'),
+            hostFps: $('#hostFps'),
+
+            // Viewer
+            viewerView: $('#viewerView'),
+            viewerRemoteVideo: $('#viewerRemoteVideo'),
+            viewerRoomIdText: $('#viewerRoomIdText'),
+            viewerCopyIdBtn: $('#viewerCopyIdBtn'),
+            viewerLeaveBtn: $('#viewerLeaveBtn'),
+            viewerStatusText: $('#viewerStatusText'),
+            viewerPlaceholder: $('#viewerPlaceholder'),
+            viewerFps: $('#viewerFps'),
+
+            // Status
+            statusDot: $('#statusDot'),
+            statusText: $('#statusText'),
+        };
+
+        // -----------------------------------------------------------------
+        // UTILITY HELPERS
+        // -----------------------------------------------------------------
+        function generateRoomId() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let id = '';
+            for (let i = 0; i < 8; i++) {
+                id += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return id;
+        }
+
+        function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+        function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+        function setStatus(stateEnum, text) {
+            const dot = dom.statusDot;
+            dot.className = 'status-dot ' + stateEnum;
+            dom.statusText.textContent = text;
+        }
+
+        function showView(viewName) {
+            $$('.view').forEach(el => el.classList.remove('active'));
+            const map = { home: dom.homeView, host: dom.hostView, viewer: dom.viewerView };
+            if (map[viewName]) {
+                map[viewName].classList.add('active');
+                state.currentView = viewName;
+            }
+        }
+
+        // -----------------------------------------------------------------
+        // WEBRTC SIGNALING (simple browser-to-browser via a shared "channel")
+        // For demo, we use a BroadcastChannel for same-origin signaling.
+        // In production, replace with a WebSocket server.
+        // -----------------------------------------------------------------
+        const signalingChannel = new BroadcastChannel('faceswap-signal');
+
+        function sendSignal(roomId, type, payload) {
+            signalingChannel.postMessage({ roomId, type, payload, from: state.roomId || 'client' });
+        }
+
+        // Listen for signals
+        signalingChannel.onmessage = (ev) => {
+            const { roomId, type, payload } = ev.data;
+            if (!roomId || roomId !== state.roomId) return;
+            handleSignal(type, payload);
+        };
+
+        function handleSignal(type, payload) {
+            switch (type) {
+                case 'offer':
+                    handleOffer(payload);
+                    break;
+                case 'answer':
+                    handleAnswer(payload);
+                    break;
+                case 'ice-candidate':
+                    handleIceCandidate(payload);
+                    break;
+                case 'host-ready':
+                    handleHostReady(payload);
+                    break;
+                default:
+                    console.warn('Unknown signal:', type);
+            }
+        }
+
+        // -----------------------------------------------------------------
+        // WEBRTC PEER CONNECTION
+        // -----------------------------------------------------------------
+        const iceConfig = {
+            iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' },
+            ],
+        };
+
+        let pendingCandidates = [];
+
+        function createPeerConnection(isHost) {
+            const pc = new RTCPeerConnection(iceConfig);
+            state.peerConnection = pc;
+
+            // Handle ICE candidates
+            pc.onicecandidate = (ev) => {
+                if (ev.candidate) {
+                    sendSignal(state.roomId, 'ice-candidate', ev.candidate);
+                }
+            };
+
+            // Track remote stream
+            pc.ontrack = (ev) => {
+                if (ev.streams && ev.streams.length > 0) {
+                    state.remoteStream = ev.streams[0];
+                    if (!state.isHost) {
+                        dom.viewerRemoteVideo.srcObject = state.remoteStream;
+                        dom.viewerPlaceholder.style.display = 'none';
+                        dom.viewerStatusText.textContent = '📡 Live';
+                        setStatus(STATUS.ONLINE, 'Viewing stream');
+                    }
+                }
+            };
+
+            pc.onconnectionstatechange = () => {
+                const cs = pc.connectionState;
+                console.log('Connection state:', cs);
+                if (cs === 'connected') {
+                    setStatus(STATUS.ONLINE, state.isHost ? 'Hosting' : 'Connected');
+                } else if (cs === 'disconnected' || cs === 'failed') {
+                    setStatus(STATUS.OFFLINE, 'Disconnected');
+                }
+            };
+
+            return pc;
+        }
+
+        // --- Host: create offer ---
+        async function createOffer(stream) {
+            const pc = createPeerConnection(true);
+            stream.getTracks().forEach(track => pc.addTrack(track, stream));
+
+            const offer = await pc.createOffer({ offerToReceiveAudio: false, offerToReceiveVideo: true });
+            await pc.setLocalDescription(offer);
+            sendSignal(state.roomId, 'offer', { sdp: offer.sdp, type: offer.type });
+            return pc;
+        }
+
+        // --- Viewer: handle offer, create answer ---
+        async function handleOffer(payload) {
+            if (state.isHost) return;
+            const pc = createPeerConnection(false);
+            const desc = new RTCSessionDescription({ sdp: payload.sdp, type: payload.type });
+            await pc.setRemoteDescription(desc);
+
+            // Add pending candidates
+            for (const c of pendingCandidates) {
+                await pc.addIceCandidate(new RTCIceCandidate(c));
+            }
+            pendingCandidates = [];
+
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+            sendSignal(state.roomId, 'answer', { sdp: answer.sdp, type: answer.type });
+            dom.viewerStatusText.textContent = '⏳ Answering…';
+        }
+
+        // --- Viewer: handle answer ---
+        async function handleAnswer(payload) {
+            if (!state.isHost) return;
+            const pc = state.peerConnection;
+            if (!pc) return;
+            const desc = new RTCSessionDescription({ sdp: payload.sdp, type: payload.type });
+            await pc.setRemoteDescription(desc);
+            // Add pending candidates
+            for (const c of pendingCandidates) {
+                await pc.addIceCandidate(new RTCIceCandidate(c));
+            }
+            pendingCandidates = [];
+        }
+
+        // --- ICE candidate handling ---
+        async function handleIceCandidate(payload) {
+            const pc = state.peerConnection;
+            if (!pc) {
+                pendingCandidates.push(payload);
+                return;
+            }
+            try {
+                await pc.addIceCandidate(new RTCIceCandidate(payload));
+            } catch (e) {
+                console.warn('ICE candidate error:', e);
+            }
+        }
+
+        // --- Host ready signal ---
+        function handleHostReady(payload) {
+            if (state.isHost) return;
+            dom.viewerStatusText.textContent = '📡 Host is ready, connecting…';
+        }
+
+        // -----------------------------------------------------------------
+        // FACE SWAP PIPELINE (Host only)
+        // -----------------------------------------------------------------
+
+        // ---- Human.js initialization ----
+        async function initHuman() {
+            if (state.human) return state.human;
+            const human = new Human.Human({
+                modelBasePath: 'https://cdn.jsdelivr.net/npm/@vladmandic/human@4.0.2/models/',
+                face: {
+                    enabled: true,
+                    detector: { model: 'mediapipe-16k', maxDetected: 1 },
+                    landmarks: { enabled: true },
+                    pose: { enabled: true },
+                    description: { enabled: false },
+                },
+                object: { enabled: false },
+                gesture: { enabled: false },
+                body: { enabled: false },
+                hand: { enabled: false },
+            });
+            await human.load();
+            state.human = human;
+            return human;
+        }
+
+        // ---- ONNX Runtime Web - load model ----
+        // For demo, we use a tiny dummy model or skip if not available.
+        // In production, load a real face-swap ONNX model.
+        async function initOnnx() {
+            try {
+                // Attempt to load a small ONNX model (dummy for demo).
+                // Replace with your actual model URL.
+                const modelUrl =
+                    'https://storage.googleapis.com/onnx-models/face-swap-dummy.onnx'; // Placeholder
+                const session = await ort.InferenceSession.create(modelUrl, {
+                    executionProviders: ['webgl', 'cpu'],
+                    graphOptimizationLevel: 'all',
+                });
+                state.session = session;
+                state.modelLoaded = true;
+                console.log('ONNX model loaded');
+                return session;
+            } catch (e) {
+                console.warn('ONNX model load failed (using fallback):', e);
+                state.modelLoaded = false;
+                return null;
+            }
+        }
+
+        // ---- Face swap inference ----
+        // Uses Human.js landmarks + ONNX model (or fallback)
+        async function runFaceSwap(videoFrame, targetImage, landmarks, pose) {
+            if (!state.modelLoaded) {
+                // Fallback: simple overlay using landmarks
+                return fallbackFaceSwap(videoFrame, targetImage, landmarks);
+            }
+
+            try {
+                // --- Prepare input tensor ---
+                // In production: crop face, align, run inference.
+                // For this demo, we'll use the fallback since we can't ship a real model.
+                // But we'll show the ONNX integration pattern.
+
+                // Dummy ONNX inference (placeholder)
+                // const input = new ort.Tensor('float32', new Float32Array(1*3*224*224), [1,3,224,224]);
+                // const output = await state.session.run({ input });
+                // return output;
+
+                // For now, use fallback
+                return fallbackFaceSwap(videoFrame, targetImage, landmarks);
+            } catch (e) {
+                console.warn('ONNX inference error, using fallback:', e);
+                return fallbackFaceSwap(videoFrame, targetImage, landmarks);
+            }
+        }
+
+        // ---- Fallback face swap (landmark-based warp + blend) ----
+        function fallbackFaceSwap(videoFrame, targetImage, landmarks) {
+            if (!targetImage || !landmarks || landmarks.length < 68) return videoFrame;
+
+            // Use canvas to perform a simple face overlay
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = videoFrame.width || videoFrame.videoWidth || 640;
+            canvas.height = videoFrame.height || videoFrame.videoHeight || 480;
+
+            // Draw original frame
+            ctx.drawImage(videoFrame, 0, 0, canvas.width, canvas.height);
+
+            // Get face bounding box from landmarks
+            const xs = landmarks.map(p => p.x);
+            const ys = landmarks.map(p => p.y);
+            const minX = Math.min(...xs) * canvas.width;
+            const maxX = Math.max(...xs) * canvas.width;
+            const minY = Math.min(...ys) * canvas.height;
+            const maxY = Math.max(...ys) * canvas.height;
+            const faceW = maxX - minX;
+            const faceH = maxY - minY;
+
+            if (faceW < 10 || faceH < 10) return canvas;
+
+            // Draw target face onto the face region with alpha
+            const srcW = targetImage.width || 200;
+            const srcH = targetImage.height || 200;
+            const aspect = srcW / srcH;
+            let drawW = faceW * 1.3;
+            let drawH = drawW / aspect;
+            if (drawH < faceH * 1.3) {
+                drawH = faceH * 1.3;
+                drawW = drawH * aspect;
+            }
+            const cx = (minX + maxX) / 2;
+            const cy = (minY + maxY) / 2;
+
+            // Draw with a circular mask for soft blending
+            ctx.save();
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, drawW / 2, drawH / 2, 0, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.globalAlpha = 0.85;
+            ctx.drawImage(targetImage, cx - drawW / 2, cy - drawH / 2, drawW, drawH);
+            ctx.restore();
+
+            // Blend edges
+            ctx.save();
+            const grad = ctx.createRadialGradient(cx, cy, Math.min(drawW, drawH) * 0.35, cx, cy, Math.min(drawW, drawH) * 0.7);
+            grad.addColorStop(0, 'rgba(255,255,255,0)');
+            grad.addColorStop(1, 'rgba(255,255,255,0.3)');
+            ctx.globalCompositeOperation = 'overlay';
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, drawW / 2, drawH / 2, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            return canvas;
+        }
+
+        // ---- Process a single video frame ----
+        async function processFrame(video, targetImage, canvas) {
+            if (!state.faceSwapEnabled || !targetImage || !state.human) return;
+
+            try {
+                // Detect face with Human.js
+                const result = await state.human.detect(video, { face: true });
+                const face = result?.face?.[0];
+
+                if (face && face.landmarks && face.landmarks.length >= 68) {
+                    state.faceDetected = true;
+                    state.lastLandmarks = face.landmarks;
+                    state.lastPose = face.pose || null;
+
+                    // Run face swap
+                    const swapped = await runFaceSwap(video, targetImage, face.landmarks, face.pose);
+
+                    // Draw result to canvas
+                    if (swapped instanceof HTMLCanvasElement) {
+                        const ctx = canvas.getContext('2d');
+                        canvas.width = swapped.width;
+                        canvas.height = swapped.height;
+                        ctx.drawImage(swapped, 0, 0);
+                    } else if (swapped instanceof ImageData) {
+                        const ctx = canvas.getContext('2d');
+                        canvas.width = swapped.width;
+                        canvas.height = swapped.height;
+                        ctx.putImageData(swapped, 0, 0);
+                    } else {
+                        // Fallback: draw original
+                        const ctx = canvas.getContext('2d');
+                        canvas.width = video.videoWidth || 640;
+                        canvas.height = video.videoHeight || 480;
+                        ctx.drawImage(video, 0, 0);
+                    }
+
+                    dom.hostFaceStatus.textContent = '✅ Detected';
+                    dom.hostSwapStatus.textContent = '🔄 Swapping';
+                } else {
+                    state.faceDetected = false;
+                    dom.hostFaceStatus.textContent = '❌ No face';
+                    dom.hostSwapStatus.textContent = '⏸️ Paused';
+
+                    // Draw original frame
+                    const ctx = canvas.getContext('2d');
+                    canvas.width = video.videoWidth || 640;
+                    canvas.height = video.videoHeight || 480;
+                    ctx.drawImage(video, 0, 0);
+                }
+            } catch (err) {
+                console.warn('Frame processing error:', err);
+                dom.hostSwapStatus.textContent = '⚠️ Error';
+            }
+
+            // Update FPS
+            state.frameCount++;
+            const now = performance.now();
+            if (now - state.lastFpsUpdate > 500) {
+                state.currentFps = Math.round(state.frameCount / ((now - state.lastFpsUpdate) / 1000));
+                state.frameCount = 0;
+                state.lastFpsUpdate = now;
+                dom.hostFps.textContent = state.currentFps + ' FPS';
+            }
+        }
+
+        // ---- Processing loop (Host) ----
+        let processingRAF = null;
+        let processingActive = false;
+
+        function startProcessingLoop(video, targetImage, canvas) {
+            if (processingActive) return;
+            processingActive = true;
+
+            async function loop() {
+                if (!processingActive) return;
+                try {
+                    await processFrame(video, targetImage, canvas);
+                } catch (e) {
+                    console.warn('Loop error:', e);
+                }
+                // Use requestAnimationFrame for smooth rendering
+                if (processingActive) {
+                    processingRAF = requestAnimationFrame(loop);
+                }
+            }
+            loop();
+        }
+
+        function stopProcessingLoop() {
+            processingActive = false;
+            if (processingRAF) {
+                cancelAnimationFrame(processingRAF);
+                processingRAF = null;
+            }
+        }
+
+        // -----------------------------------------------------------------
+        // HOST FLOW
+        // -----------------------------------------------------------------
+        async function startHosting() {
+            try {
+                setStatus(STATUS.IDLE, 'Starting camera…');
+
+                // 1. Generate room ID
+                state.roomId = generateRoomId();
+                state.isHost = true;
+                dom.hostRoomIdText.textContent = state.roomId;
+
+                // 2. Init Human.js
+                await initHuman();
+                dom.hostFaceStatus.textContent = '🔄 Loading…';
+
+                // 3. Init ONNX (optional)
+                await initOnnx();
+
+                // 4. Start camera
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+                    audio: false,
+                });
+                state.localStream = stream;
+                dom.hostLocalVideo.srcObject = stream;
+                await dom.hostLocalVideo.play();
+                state.cameraActive = true;
+                dom.hostCamStatus.textContent = '✅ on';
+
+                // 5. Set up processed canvas
+                const canvas = dom.hostProcessedCanvas;
+                canvas.width = 640;
+                canvas.height = 480;
+                canvas.style.display = 'block';
+
+                // Show processed canvas, hide raw video
+                dom.hostLocalVideo.style.display = 'none';
+                canvas.style.display = 'block';
+
+                // 6. Set up WebRTC
+                await createOffer(stream);
+
+                // 7. Signal host ready
+                sendSignal(state.roomId, 'host-ready', { ready: true });
+
+                // 8. Start face swap processing (if target image is set)
+                state.faceSwapEnabled = true;
+                dom.hostSwapStatus.textContent = '⏳ Waiting for target';
+
+                // 9. Show host view
+                showView('host');
+                setStatus(STATUS.ONLINE, 'Hosting room ' + state.roomId);
+
+                // 10. Start processing loop
+                if (state.targetFaceImage) {
+                    startProcessingLoop(dom.hostLocalVideo, state.targetFaceImage, canvas);
+                    dom.hostSwapStatus.textContent = '🔄 Running';
+                }
+
+                // 11. Upload area handler
+                dom.hostUploadArea.addEventListener('click', () => dom.hostFileInput.click());
+                dom.hostFileInput.addEventListener('change', async (e) => {
+                    const file = e.target.files[0];
+                    if (!file) return;
+                    dom.hostUploadFilename.textContent = file.name;
+                    dom.hostUploadStatus.textContent = '⏳ Loading…';
+                    dom.hostUploadStatus.className = 'status-badge loading';
+
+                    try {
+                        const img = await loadImageFromFile(file);
+                        state.targetFaceImage = img;
+                        dom.hostUploadStatus.textContent = '✅ Ready';
+                        dom.hostUploadStatus.className = 'status-badge';
+                        dom.hostSwapStatus.textContent = '🔄 Running';
+
+                        // Restart processing with new target
+                        if (state.faceSwapEnabled) {
+                            stopProcessingLoop();
+                            startProcessingLoop(dom.hostLocalVideo, state.targetFaceImage, canvas);
+                        }
+                    } catch (err) {
+                        dom.hostUploadStatus.textContent = '❌ Error';
+                        dom.hostUploadStatus.className = 'status-badge';
+                        console.error('Image load error:', err);
+                    }
+                });
+
+                // 12. Copy room ID
+                dom.hostCopyIdBtn.addEventListener('click', () => {
+                    navigator.clipboard.writeText(state.roomId).catch(() => {});
+                    dom.hostCopyIdBtn.textContent = '✅ Copied';
+                    setTimeout(() => dom.hostCopyIdBtn.textContent = 'Copy', 2000);
+                });
+
+                // 13. Leave
+                dom.hostLeaveBtn.addEventListener('click', leaveRoom);
+
+                // 14. Toggle camera
+                dom.hostToggleCamBtn.addEventListener('click', toggleCamera);
+
+            } catch (err) {
+                console.error('Host start error:', err);
+                setStatus(STATUS.OFFLINE, 'Error: ' + err.message);
+                alert('Failed to start hosting: ' + err.message);
+            }
+        }
+
+        // ---- Load image from file ----
+        function loadImageFromFile(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => resolve(img);
+                    img.onerror = reject;
+                    img.src = e.target.result;
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        // ---- Toggle camera ----
+        async function toggleCamera() {
+            if (!state.localStream) return;
+            const tracks = state.localStream.getVideoTracks();
+            if (tracks.length === 0) return;
+            const enabled = !tracks[0].enabled;
+            tracks[0].enabled = enabled;
+            state.cameraActive = enabled;
+            dom.hostCamStatus.textContent = enabled ? '✅ on' : '⛔ off';
+            dom.hostToggleCamBtn.textContent = enabled ? '📷 Toggle Camera' : '📷 Turn On';
+        }
+
+        // -----------------------------------------------------------------
+        // VIEWER FLOW
+        // -----------------------------------------------------------------
+        async function startViewing(roomId) {
+            try {
+                state.roomId = roomId.trim().toUpperCase();
+                state.isHost = false;
+                dom.viewerRoomIdText.textContent = state.roomId;
+                dom.viewerStatusText.textContent = '⏳ Connecting…';
+                dom.viewerPlaceholder.style.display = 'flex';
+                setStatus(STATUS.IDLE, 'Joining room…');
+
+                showView('viewer');
+
+                // Create peer connection (viewer side)
+                const pc = createPeerConnection(false);
+                // The offer will come via signaling
+
+                // Copy room ID
+                dom.viewerCopyIdBtn.addEventListener('click', () => {
+                    navigator.clipboard.writeText(state.roomId).catch(() => {});
+                    dom.viewerCopyIdBtn.textContent = '✅ Copied';
+                    setTimeout(() => dom.viewerCopyIdBtn.textContent = 'Copy', 2000);
+                });
+
+                // Leave
+                dom.viewerLeaveBtn.addEventListener('click', leaveRoom);
+
+                // Send a "join" signal to request the offer
+                // The host will send an offer when they see a join request.
+                // For simplicity, we just listen for the offer.
+                // In a real app, you'd have a signaling server that routes messages.
+
+                // Wait for the host to send an offer (or send a join request)
+                sendSignal(state.roomId, 'viewer-join', { from: 'viewer' });
+
+                // Set a timeout for connection
+                setTimeout(() => {
+                    if (state.peerConnection?.connectionState !== 'connected') {
+                        dom.viewerStatusText.textContent = '⏳ Waiting for host…';
+                    }
+                }, 3000);
+
+                // Also, try to request the offer explicitly
+                // The host will respond with 'offer' if they're ready
+                // We'll handle it via the signaling channel.
+
+                setStatus(STATUS.IDLE, 'Waiting for host…');
+
+            } catch (err) {
+                console.error('Viewer start error:', err);
+                setStatus(STATUS.OFFLINE, 'Error: ' + err.message);
+                alert('Failed to join room: ' + err.message);
+            }
+        }
+
+        // ---- Handle viewer-join signal ----
+        // This is handled by the host side. When a viewer joins, the host
+        // should send an offer if they're ready.
+        // We'll add a handler for 'viewer-join' in the host logic.
+
+        // ---- Extended signal handler for viewer-join ----
+        const origHandleSignal = handleSignal;
+        handleSignal = function(type, payload) {
+            if (type === 'viewer-join' && state.isHost) {
+                // Host: send offer to viewer
+                if (state.peerConnection && state.localStream) {
+                    sendSignal(state.roomId, 'offer', {
+                        sdp: state.peerConnection.localDescription?.sdp,
+                        type: state.peerConnection.localDescription?.type,
+                    });
+                }
+                return;
+            }
+            origHandleSignal(type, payload);
+        };
+
+        // ---- Re-route offer handling for viewer ----
+        // Already handled by the existing handleOffer function.
+
+        // -----------------------------------------------------------------
+        // LEAVE ROOM
+        // -----------------------------------------------------------------
+        function leaveRoom() {
+            // Stop processing
+            stopProcessingLoop();
+            state.faceSwapEnabled = false;
+            state.isProcessing = false;
+
+            // Close WebRTC
+            if (state.peerConnection) {
+                state.peerConnection.close();
+                state.peerConnection = null;
+            }
+
+            // Stop tracks
+            if (state.localStream) {
+                state.localStream.getTracks().forEach(t => t.stop());
+                state.localStream = null;
+            }
+            if (state.remoteStream) {
+                state.remoteStream.getTracks().forEach(t => t.stop());
+                state.remoteStream = null;
+            }
+
+            // Reset video elements
+            dom.hostLocalVideo.srcObject = null;
+            dom.hostLocalVideo.style.display = 'block';
+            dom.hostProcessedCanvas.style.display = 'none';
+            dom.viewerRemoteVideo.srcObject = null;
+            dom.viewerPlaceholder.style.display = 'flex';
+
+            // Reset state
+            state.roomId = null;
+            state.isHost = false;
+            state.cameraActive = false;
+            state.faceDetected = false;
+            state.lastLandmarks = null;
+            state.currentFps = 0;
+            state.frameCount = 0;
+
+            // Reset UI
+            dom.hostCamStatus.textContent = 'off';
+            dom.hostFaceStatus.textContent = '—';
+            dom.hostSwapStatus.textContent = 'idle';
+            dom.hostFps.textContent = '-- FPS';
+            dom.viewerFps.textContent = '-- FPS';
+            dom.viewerStatusText.textContent = 'Disconnected';
+
+            // Show home
+            showView('home');
+            setStatus(STATUS.IDLE, 'Ready');
+        }
+
+        // -----------------------------------------------------------------
+        // INIT EVENT LISTENERS
+        // -----------------------------------------------------------------
+        dom.createRoomBtn.addEventListener('click', startHosting);
+
+        dom.joinRoomBtn.addEventListener('click', () => {
+            const id = dom.roomIdInput.value.trim().toUpperCase();
+            if (!id) {
+                alert('Please enter a Room ID');
+                return;
+            }
+            startViewing(id);
+        });
+
+        dom.roomIdInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') dom.joinRoomBtn.click();
+        });
+
+        // Also handle Enter key on the join input
+        dom.roomIdInput.addEventListener('keyup', (e) => {
+            if (e.key === 'Enter') dom.joinRoomBtn.click();
+        });
+
+        // ---- Handle visibility change - pause when tab hidden ----
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                // Pause processing
+                if (state.isHost && state.faceSwapEnabled) {
+                    stopProcessingLoop();
+                    dom.hostSwapStatus.textContent = '⏸️ Paused (tab hidden)';
+                }
+            } else {
+                // Resume processing
+                if (state.isHost && state.faceSwapEnabled && state.targetFaceImage) {
+                    dom.hostSwapStatus.textContent = '🔄 Resuming…';
+                    startProcessingLoop(dom.hostLocalVideo, state.targetFaceImage, dom.hostProcessedCanvas);
+                    dom.hostSwapStatus.textContent = '🔄 Running';
+                }
+            }
+        });
+
+        // ---- Handle page unload ----
+        window.addEventListener('beforeunload', () => {
+            leaveRoom();
+        });
+
+        // -----------------------------------------------------------------
+        // INITIAL SETUP
+        // -----------------------------------------------------------------
+        setStatus(STATUS.IDLE, 'Ready');
+        showView('home');
+
+        console.log('🧠 FaceSwap Live SDK loaded');
+        console.log('📡 Using BroadcastChannel for signaling (same-origin)');
+
+        // Expose state for debugging
+        window.__fs = { state, startHosting, startViewing, leaveRoom };
+
+        // -----------------------------------------------------------------
+        // DEMO: AUTO-START HOST WITH A DEFAULT TARGET (optional)
+        // Uncomment below for quick testing:
+        // -----------------------------------------------------------------
+        // (async () => {
+        //   // Load a default target face from a URL
+        //   const img = new Image();
+        //   img.crossOrigin = 'anonymous';
+        //   img.onload = () => {
+        //     state.targetFaceImage = img;
+        //     console.log('Default target face loaded');
+        //   };
+        //   img.src = 'https://thispersondoesnotexist.com/';
+        // })();
+
+        console.log('✅ Ready. Create a room or join one!');
+    </script>
+</body>
+</html>
